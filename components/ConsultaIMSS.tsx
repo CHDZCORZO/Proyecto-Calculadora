@@ -8,7 +8,6 @@ import {
   FileText, 
   Copy, 
   Check, 
-  ArrowRight,
   ShieldAlert,
   Loader2,
   Inbox,
@@ -30,7 +29,7 @@ interface ConsultaIMSSProps {
   onStartActualizacion?: (nombre: string, correoAnterior: string) => void;
 }
 
-export function ConsultaIMSS({ onStartActualizacion }: ConsultaIMSSProps) {
+export function ConsultaIMSS({ onStartActualizacion: _onStartActualizacion }: ConsultaIMSSProps) {
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(false);
   const [record, setRecord] = useState<PadronRecord | null>(null);
@@ -228,6 +227,7 @@ export function ConsultaIMSS({ onStartActualizacion }: ConsultaIMSSProps) {
                   </div>
                 </div>
 
+                {/* Botón "Iniciar Formato de Actualización" oculto
                 {onStartActualizacion && (
                   <div className="pt-4 flex justify-end">
                     <button
@@ -242,6 +242,7 @@ export function ConsultaIMSS({ onStartActualizacion }: ConsultaIMSSProps) {
                     </button>
                   </div>
                 )}
+                */}
               </div>
             ) : (
               <div className="py-16 text-center border-2 border-dashed border-neutral-800 rounded-3xl bg-neutral-900/20">

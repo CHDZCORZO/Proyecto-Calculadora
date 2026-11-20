@@ -6,7 +6,7 @@ import { CotizadorHerramientas } from '../components/CotizadorHerramientas';
 import { ActualizacionIMSS } from '../components/ActualizacionIMSS';
 import { CorreosIMSS } from '../components/CorreosIMSS';
 import { ConsultaIMSS } from '../components/ConsultaIMSS';
-import { LayoutDashboard, Wrench, RefreshCw, Mail, Search } from 'lucide-react';
+import { LayoutDashboard, Wrench, Mail, Search } from 'lucide-react';
 import { createClient } from '../utils/supabase/client';
 
 export default function MainApp() {
@@ -57,12 +57,14 @@ export default function MainApp() {
             >
               <Wrench className="w-4 h-4" /> Herramientas
             </button>
+            {/* Pestaña "Actualización IMSS" oculta
             <button 
               onClick={() => setActiveTab('actualizacion_imss')}
               className={`flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-black uppercase transition-all ${activeTab === 'actualizacion_imss' ? 'bg-indigo-600 text-white shadow-lg' : 'text-neutral-500 hover:text-white'}`}
             >
               <RefreshCw className="w-4 h-4" /> Actualización IMSS
             </button>
+            */}
             <button 
               onClick={() => setActiveTab('correos_imss')}
               className={`flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-black uppercase transition-all ${activeTab === 'correos_imss' ? 'bg-indigo-600 text-white shadow-lg' : 'text-neutral-500 hover:text-white'}`}
@@ -110,13 +112,7 @@ export default function MainApp() {
         ) : activeTab === 'correos_imss' ? (
           <CorreosIMSS />
         ) : (
-          <ConsultaIMSS 
-            onStartActualizacion={(nombre, correo) => {
-              setPrefillNombre(nombre);
-              setPrefillCorreo(correo);
-              setActiveTab('actualizacion_imss');
-            }}
-          />
+          <ConsultaIMSS />
         )}
       </div>
     </div>
