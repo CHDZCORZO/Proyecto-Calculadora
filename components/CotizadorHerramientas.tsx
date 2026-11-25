@@ -314,10 +314,11 @@ export const CotizadorHerramientas = () => {
             }
           }
         });
-        // Ordenar por ID de Oferta y por Plazo ascendentemente
+        // Ordenar por Plazo ascendentemente (del menor al mayor plazo, sin importar el ID de oferta)
         resultadosTemp[marca] = Object.values(mejoresPorIdYPlazo).sort((a, b) => {
-          if (a.id_oferta !== b.id_oferta) return a.id_oferta.localeCompare(b.id_oferta);
-          return Number(a.plazo) - Number(b.plazo);
+          const diffPlazo = Number(a.plazo) - Number(b.plazo);
+          if (diffPlazo !== 0) return diffPlazo;
+          return a.id_oferta.localeCompare(b.id_oferta);
         });
       } else {
         erroresTemp[marca] = errorPrincipal || "No hay ofertas viables para este perfil.";
