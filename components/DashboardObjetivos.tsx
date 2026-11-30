@@ -110,34 +110,34 @@ export const DashboardObjetivos = ({
   }
 
   return (
-    <div className="w-full max-w-7xl mx-auto bg-neutral-900 rounded-[2.5rem] p-8 md:p-12 border border-neutral-800 shadow-[0_0_100px_-20px_rgba(79,70,229,0.2)] font-sans text-neutral-100 relative overflow-hidden">
+    <div className="w-full max-w-7xl mx-auto bg-neutral-900 rounded-[2rem] sm:rounded-[2.5rem] p-5 sm:p-8 md:p-12 border border-neutral-800 shadow-[0_0_100px_-20px_rgba(79,70,229,0.2)] font-sans text-neutral-100 relative overflow-hidden">
       {/* Glow Effects */}
       <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-indigo-500/10 rounded-full blur-[120px] -translate-y-1/2 translate-x-1/3 pointer-events-none" />
       <div className="absolute bottom-0 left-0 w-[600px] h-[600px] bg-blue-500/10 rounded-full blur-[120px] translate-y-1/2 -translate-x-1/3 pointer-events-none" />
 
       {/* Cabecera */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-6 relative z-10">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 sm:mb-10 gap-4 sm:gap-6 relative z-10">
         <div>
-          <h2 className="text-4xl font-black italic tracking-tight flex items-center gap-3">
-            <Target className="w-10 h-10 text-indigo-500" />
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-black italic tracking-tight flex items-center gap-3">
+            <Target className="w-8 h-8 sm:w-10 sm:h-10 text-indigo-500 flex-shrink-0" />
             Meta Clearvoice
           </h2>
-          <div className="flex items-center gap-2 text-neutral-400 text-base mt-2 font-bold uppercase tracking-widest">
-            <CalendarDays className="w-5 h-5" />
+          <div className="flex items-center gap-2 text-neutral-400 text-xs sm:text-base mt-2 font-bold uppercase tracking-widest">
+            <CalendarDays className="w-4 h-4 sm:w-5 sm:h-5" />
             <span suppressHydrationWarning>Día Operativo: {diasTranscurridosPeriodo} de {diasOperacionPeriodo}</span>
           </div>
         </div>
 
-        <div className="flex items-center bg-indigo-500/10 px-6 py-3 rounded-2xl border border-indigo-500/20">
-          <span className="text-indigo-400 font-black uppercase text-sm tracking-widest">{filtroPeriodo}</span>
+        <div className="flex items-center bg-indigo-500/10 px-4 sm:px-6 py-2 sm:py-3 rounded-2xl border border-indigo-500/20">
+          <span className="text-indigo-400 font-black uppercase text-xs sm:text-sm tracking-widest">{filtroPeriodo}</span>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 relative z-10">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 relative z-10">
         {/* Progress Circle */}
-        <div className="col-span-1 lg:col-span-4 bg-neutral-800/40 rounded-3xl p-8 border border-neutral-700/50 flex flex-col items-center justify-center relative overflow-hidden backdrop-blur-sm">
-          <h3 className="text-neutral-400 text-sm font-black uppercase tracking-widest mb-8">Ritmo vs Meta al Día</h3>
-          <div className="relative w-64 h-64 flex items-center justify-center">
+        <div className="col-span-1 lg:col-span-4 bg-neutral-800/40 rounded-3xl p-6 sm:p-8 border border-neutral-700/50 flex flex-col items-center justify-center relative overflow-hidden backdrop-blur-sm">
+          <h3 className="text-neutral-400 text-xs sm:text-sm font-black uppercase tracking-widest mb-6 sm:mb-8">Ritmo vs Meta al Día</h3>
+          <div className="relative w-52 h-52 sm:w-64 sm:h-64 flex items-center justify-center">
             <svg className="absolute inset-0 w-full h-full transform -rotate-90" viewBox="0 0 100 100">
               <circle cx="50" cy="50" r="40" className="stroke-neutral-800 stroke-[8px] fill-transparent" />
               <circle
@@ -149,7 +149,7 @@ export const DashboardObjetivos = ({
               />
             </svg>
             <div className="flex flex-col items-center justify-center">
-              <span className="text-6xl font-black" suppressHydrationWarning>{porcentajeCumplimientoAlDia}%</span>
+              <span className="text-5xl sm:text-6xl font-black" suppressHydrationWarning>{porcentajeCumplimientoAlDia}%</span>
               <span className="text-xs text-neutral-400 font-black uppercase tracking-widest mt-2">
                 {porcentajeCumplimientoAlDia >= 100 ? 'Excelente' : 'Requiere Foco'}
               </span>
@@ -159,27 +159,27 @@ export const DashboardObjetivos = ({
 
         {/* Stats Cards */}
         <div className="col-span-1 lg:col-span-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-neutral-800/40 backdrop-blur-sm rounded-3xl p-8 border border-neutral-700/50 flex flex-col justify-between col-span-1 md:col-span-3 relative overflow-hidden group">
+          <div className="bg-neutral-800/40 backdrop-blur-sm rounded-3xl p-6 sm:p-8 border border-neutral-700/50 flex flex-col justify-between col-span-1 md:col-span-3 relative overflow-hidden group">
             <div className="absolute inset-0 bg-gradient-to-r from-blue-500/5 to-indigo-500/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
             <div className="flex justify-between items-center mb-6 relative z-10">
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-blue-500/10 rounded-2xl border border-blue-500/20">
-                  <Target className="w-6 h-6 text-blue-400" />
+              <div className="flex items-center gap-3 sm:gap-4">
+                <div className="p-2.5 sm:p-3 bg-blue-500/10 rounded-2xl border border-blue-500/20">
+                  <Target className="w-5 h-5 sm:w-6 sm:h-6 text-blue-400" />
                 </div>
-                <h4 className="text-base font-black uppercase tracking-widest text-neutral-300">Progreso de Ventas</h4>
+                <h4 className="text-sm sm:text-base font-black uppercase tracking-widest text-neutral-300">Progreso de Ventas</h4>
               </div>
             </div>
 
-            <div className="flex flex-wrap justify-between items-end mb-6 gap-6 relative z-10">
+            <div className="flex flex-wrap justify-between items-end mb-6 gap-4 sm:gap-6 relative z-10">
               <div>
-                <p className="text-sm text-neutral-500 font-black uppercase tracking-widest mb-2">Venta Real</p>
-                <p className="text-5xl lg:text-6xl font-black text-white" suppressHydrationWarning>
+                <p className="text-xs sm:text-sm text-neutral-500 font-black uppercase tracking-widest mb-1 sm:mb-2">Venta Real</p>
+                <p className="text-3xl sm:text-5xl lg:text-6xl font-black text-white break-all" suppressHydrationWarning>
                   {formatoMoneda.format(currentData.real)}
                 </p>
               </div>
-              <div className="text-right">
-                <p className="text-sm text-neutral-500 font-black uppercase tracking-widest mb-2">Meta al Día</p>
-                <p className="text-3xl font-black text-blue-400" suppressHydrationWarning>
+              <div className="sm:text-right">
+                <p className="text-xs sm:text-sm text-neutral-500 font-black uppercase tracking-widest mb-1 sm:mb-2">Meta al Día</p>
+                <p className="text-2xl sm:text-3xl font-black text-blue-400" suppressHydrationWarning>
                   {formatoMoneda.format(Math.round(currentData.metaAlDia))}
                 </p>
               </div>

@@ -26,14 +26,18 @@ interface Oferta {
   tasa: number;
   cat_valor: number;
   marca: string;
+  cobroSeguro?: number;
+  tipoCobroSeguro?: '12_MESES' | 'PLAZO_TOTAL' | null;
 }
 
 export const CotizadorHerramientas = () => {
   const [capacidadTotal, setCapacidadTotal] = useState<number>(1000);
   const [montoSolicitar, setMontoSolicitar] = useState<number>(0);
-  const [edad, setEdad] = useState<number>(35);
+  const [fechaNacimiento, setFechaNacimiento] = useState<string>('');
   const [convenio, setConvenio] = useState<string>('IMSS PENSIONADOS');
   const [tipoTramite, setTipoTramite] = useState<string>('CNCA INTERNO');
+  const [genero, setGenero] = useState<string>('HOMBRE');
+  const [tipoPension, setTipoPension] = useState<string>('CESANTIA');
   const [creditos, setCreditos] = useState<CreditoALiquidar[]>([]);
   const [reglas, setReglas] = useState<ReglasType>({});
   const [loading, setLoading] = useState(false);
@@ -45,8 +49,15 @@ export const CotizadorHerramientas = () => {
   // Refs para garantizar que calcularOfertas siempre use los valores más recientes
   const convenioRef = useRef(convenio);
   const tipoTramiteRef = useRef(tipoTramite);
+  const generoRef = useRef(genero);
+  const tipoPensionRef = useRef(tipoPension);
   convenioRef.current = convenio;
   tipoTramiteRef.current = tipoTramite;
+  generoRef.current = genero;
+  tipoPensionRef.current = tipoPension;
+
+  // Caché en memoria de tablas_cotizador por (convenio|tramite), validado con firma de archivos_cargados + conteo exacto
+  const cacheTablasRef = useRef<Record<string, { firma: string; filas: any[] }>>({});
 
   // Cargar reglas iniciales
   useEffect(() => {
@@ -88,56 +99,309 @@ export const CotizadorHerramientas = () => {
     return 999; // Bloqueado si ya es 60
   };
 
+  // Helper para obtener la fecha de nacimiento como Date (a partir de YYYY-MM-DD o DD/MM/YYYY)
+  const parsearFechaNacimiento = (fechaStr: string): Date | null => {
+    if (!fechaStr) return null;
+    let anio = 0, mes = 0, dia = 0;
+    if (fechaStr.includes('/')) {
+      const partes = fechaStr.split('/');
+      if (partes.length !== 3) return null;
+      dia = parseInt(partes[0], 10);
+      mes = parseInt(partes[1], 10);
+      anio = parseInt(partes[2], 10);
+    } else if (fechaStr.includes('-')) {
+      const partes = fechaStr.split('-');
+      if (partes.length !== 3) return null;
+      anio = parseInt(partes[0], 10);
+      mes = parseInt(partes[1], 10);
+      dia = parseInt(partes[2], 10);
+    } else {
+      return null;
+    }
+    if (!anio || !mes || !dia || anio < 1900) return null;
+    const fecha = new Date(anio, mes - 1, dia);
+    if (isNaN(fecha.getTime()) || fecha > new Date()) return null;
+    return fecha;
+  };
+
+  // Verifica si al finalizar el plazo (en meses) la persona ya superó la edad crítica (años + meses/días > edadCritica)
+  const excedeEdadCritica = (fechaNac: Date, plazoEnMeses: number, edadCriticaAnios: number): boolean => {
+    const hoy = new Date();
+    const hoyNormalizado = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+    // Fecha exacta en la que la persona cumple la edad crítica (ej. 85 años)
+    const fechaLimiteEdad = new Date(
+      fechaNac.getFullYear() + edadCriticaAnios,
+      fechaNac.getMonth(),
+      fechaNac.getDate()
+    );
+    // Fecha en la que terminaría de pagar el crédito
+    const mesesEnteros = Math.floor(plazoEnMeses);
+    const diasExtra = Math.round((plazoEnMeses - mesesEnteros) * 30);
+    const fechaFinCredito = new Date(
+      hoyNormalizado.getFullYear(),
+      hoyNormalizado.getMonth() + mesesEnteros,
+      hoyNormalizado.getDate() + diasExtra
+    );
+    return fechaFinCredito > fechaLimiteEdad;
+  };
+
+  // Calcula la edad en años cumplidos al día de hoy
+  const obtenerEdadCumplida = (fechaNac: Date): number => {
+    const hoy = new Date();
+    let edad = hoy.getFullYear() - fechaNac.getFullYear();
+    const m = hoy.getMonth() - fechaNac.getMonth();
+    if (m < 0 || (m === 0 && hoy.getDate() < fechaNac.getDate())) {
+      edad--;
+    }
+    return edad;
+  };
+
+  // Determina si aplica cobro de seguro y qué modalidad ('PLAZO_TOTAL' | '12_MESES' | null)
+  const determinarModalidadSeguro = (
+    conv: string,
+    tramite: string,
+    gen: string,
+    pension: string,
+    fechaNac: Date,
+    plazoEnMeses: number
+  ): 'PLAZO_TOTAL' | '12_MESES' | null => {
+    if (conv !== 'IMSS PENSIONADOS') return null;
+    if (gen !== 'HOMBRE') return null;
+    if (pension !== 'VEJEZ' && pension !== 'INVALIDEZ') return null;
+
+    // Regla 3 (Prioridad alta, aplica para TODOS los trámites incluyendo CNCA e INTERCOMPAÑÍA):
+    // Si fecha de nacimiento + plazo supera los 75 años exactos -> 100% del cálculo del seguro
+    if (excedeEdadCritica(fechaNac, plazoEnMeses, 75)) {
+      return 'PLAZO_TOTAL';
+    }
+
+    // Para CNCA e INTERCOMPAÑÍA solo aplica la Regla 3
+    if (tramite === 'CNCA' || tramite === 'INTERCOMPAÑÍA') {
+      return null;
+    }
+
+    const edadCumplida = obtenerEdadCumplida(fechaNac);
+
+    // Regla 1: Hombres con pensión VEJEZ entre 66 y 75 años -> primeros 12 meses
+    if (pension === 'VEJEZ' && edadCumplida >= 66 && edadCumplida <= 75) {
+      return '12_MESES';
+    }
+
+    // Regla 2: Hombres con pensión INVALIDEZ entre 51 y 70 años -> primeros 12 meses
+    if (pension === 'INVALIDEZ' && edadCumplida >= 51 && edadCumplida <= 70) {
+      return '12_MESES';
+    }
+
+    return null;
+  };
+
+  // Redondeo financiero a 2 decimales idéntico a REDONDEAR(..., 2) de Excel
+  const redondear2 = (valor: number): number => {
+    return Math.round((valor + Number.EPSILON) * 100) / 100;
+  };
+
+  // Obtiene la tasa manual configurada en el Panel de Administrador para el cálculo de seguro
+  const obtenerTasaSeguroConfigurada = (
+    marca: string,
+    idOferta: string,
+    plazoMeses: number,
+    tasaFallback: number
+  ): number => {
+    const idUpper = (idOferta || '').toUpperCase();
+    const marcaUpper = (marca || '').toUpperCase();
+
+    if (marcaUpper === 'CONSUBANCO') {
+      if (idUpper.includes('VIP')) {
+        return reglas['tasa_seguro_csb_60_vip'] ?? tasaFallback;
+      }
+      if (idUpper.includes('ESPECIAL')) {
+        return reglas['tasa_seguro_csb_60_especial'] ?? tasaFallback;
+      }
+      return reglas[`tasa_seguro_csb_${plazoMeses}`] ?? tasaFallback;
+    }
+
+    if (marcaUpper === 'OPCIPRES') {
+      if (idUpper.includes('MAX')) {
+        return reglas['tasa_seguro_opc_60_max'] ?? tasaFallback;
+      }
+      if (idUpper.includes('ESPECIAL')) {
+        return reglas['tasa_seguro_opc_60_especial'] ?? tasaFallback;
+      }
+      return reglas[`tasa_seguro_opc_${plazoMeses}`] ?? tasaFallback;
+    }
+
+    return tasaFallback;
+  };
+
+  // Calcula el monto del seguro replicando exactamente la tabla de amortización del Excel (con REDONDEAR en cada celda)
+  const calcularMontoSeguro = (
+    montoBruto: number,
+    plazoMeses: number,
+    tasaPorcentaje: number,
+    modalidad: 'PLAZO_TOTAL' | '12_MESES' | null
+  ): number => {
+    if (!modalidad || montoBruto <= 0 || plazoMeses <= 0) return 0;
+
+    const IVA = 0.16;
+    const FACTOR_SEGURO = 1.7571 / 1000;
+    const iMensual = tasaPorcentaje / 100;
+    const iConIva = iMensual * (1 + IVA);
+
+    // B9: =REDONDEAR(PAGO(D8, B7, B6), 2)
+    const pmt = iConIva > 0
+      ? redondear2((montoBruto * iConIva) / (1 - Math.pow(1 + iConIva, -plazoMeses)))
+      : redondear2(montoBruto / plazoMeses);
+
+    let valorInicial = redondear2(montoBruto);
+    let sumaPrimerAnio = 0;
+    let sumaPlazoTotal = 0;
+
+    for (let periodo = 1; periodo <= plazoMeses; periodo++) {
+      // C: =REDONDEAR(-$B$9, 2)
+      const pago = pmt;
+      // D: =REDONDEAR(B * $B$8, 2)
+      const pagoInteres = redondear2(valorInicial * iMensual);
+      // E: =REDONDEAR(D * $D$7, 2)
+      const pagoIva = redondear2(pagoInteres * IVA);
+      // F: =REDONDEAR(C - D - E, 2)
+      const pagoPrincipal = redondear2(pago - pagoInteres - pagoIva);
+      // G: =REDONDEAR(B - F, 2)
+      const valorFinal = redondear2(valorInicial - pagoPrincipal);
+      // H: =REDONDEAR(B + D + E, 2)
+      const valorAsegurable = redondear2(valorInicial + pagoInteres + pagoIva);
+      // I: =REDONDEAR(H * $I$10 / 1000, 2)
+      const primaPeriodo = redondear2(valorAsegurable * FACTOR_SEGURO);
+
+      if (periodo <= 12) {
+        sumaPrimerAnio = redondear2(sumaPrimerAnio + primaPeriodo);
+      }
+      sumaPlazoTotal = redondear2(sumaPlazoTotal + primaPeriodo);
+
+      // B(siguiente): =REDONDEAR(G, 2)
+      valorInicial = valorFinal;
+    }
+
+    return modalidad === '12_MESES' ? sumaPrimerAnio : sumaPlazoTotal;
+  };
+
   // MOTOR DE CÁLCULO
   const calcularOfertas = async () => {
     // Leer valores actuales de los refs para evitar closures obsoletos
     const convenio = convenioRef.current;
     const tipoTramite = tipoTramiteRef.current;
+    const generoActual = generoRef.current;
+    const tipoPensionActual = tipoPensionRef.current;
+
+    const fechaNac = parsearFechaNacimiento(fechaNacimiento);
+    if (!fechaNac) {
+      alert('Por favor ingresa una fecha de nacimiento válida (dd/mm/aaaa).');
+      return;
+    }
 
     setCalculando(true);
     setResultados({});
     setErroresMarcas({});
 
-    // Supabase limita a 1000 filas por defecto, paginamos para traer todas las tablas
+    // 1. Verificar firma ligera (conteo exacto + lista de archivos activos) para saber si el caché en memoria es 100% válido
+    const cacheKey = `${convenio}__${tipoTramite}`;
     let tablasRaw: any[] = [];
-    let queryError: any = null;
-    const maxRetries = 2;
 
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      tablasRaw = [];
-      queryError = null;
-      let hasMore = true;
-      let from = 0;
+    const [{ count: totalFilasEsperadas, error: countError }, { data: archivosActivos }] = await Promise.all([
+      supabase
+        .from('tablas_cotizador')
+        .select('id', { count: 'exact', head: true })
+        .eq('tramite', tipoTramite)
+        .eq('convenio', convenio),
+      supabase
+        .from('archivos_cargados')
+        .select('id,fecha_carga')
+        .eq('tramite', tipoTramite)
+        .eq('convenio', convenio)
+        .order('id')
+    ]);
+
+    const firmaActual = `${totalFilasEsperadas ?? -1}|${(archivosActivos || []).map(a => `${a.id}:${a.fecha_carga}`).join(',')}`;
+    const entradaCache = cacheTablasRef.current[cacheKey];
+
+    if (
+      !countError &&
+      totalFilasEsperadas &&
+      totalFilasEsperadas > 0 &&
+      entradaCache &&
+      entradaCache.firma === firmaActual &&
+      entradaCache.filas.length === totalFilasEsperadas
+    ) {
+      // Caché 100% verificado y vigente
+      tablasRaw = entradaCache.filas;
+    } else {
+      // 2. Descargar todas las páginas en lotes paralelos de 6 peticiones con reintentos individuales por página
       const step = 1000;
+      const maxRetries = 2;
 
-      while (hasMore) {
-        const { data, error } = await supabase
-          .from('tablas_cotizador')
-          .select('*')
-          .eq('tramite', tipoTramite)
-          .eq('convenio', convenio)
-          .order('id')
-          .range(from, from + step - 1);
-          
-        if (error) {
-          console.error(`[Cotizador] Error Supabase (intento ${attempt + 1}):`, error);
-          queryError = error;
-          hasMore = false;
-        } else if (!data || data.length === 0) {
-          hasMore = false;
-        } else {
-          tablasRaw = [...tablasRaw, ...data];
-          from += step;
-          if (data.length < step) hasMore = false;
+      const descargarPagina = async (from: number): Promise<any[]> => {
+        let ultimoError: any = null;
+        for (let attempt = 0; attempt <= maxRetries; attempt++) {
+          const { data, error } = await supabase
+            .from('tablas_cotizador')
+            .select('id,id_oferta,plazo,monto,descuento,tasa,cat_valor,marca')
+            .eq('tramite', tipoTramite)
+            .eq('convenio', convenio)
+            .order('id')
+            .range(from, from + step - 1);
+
+          if (!error && data) return data;
+          ultimoError = error;
+          if (attempt < maxRetries) {
+            await new Promise(r => setTimeout(r, 300 * (attempt + 1)));
+          }
         }
-      }
+        throw ultimoError || new Error(`Error al descargar rango ${from}`);
+      };
 
-      // Si obtuvimos datos o no hubo error (resultado legítimamente vacío), salimos
-      if (tablasRaw.length > 0 || !queryError) break;
-      // Si hubo error, esperamos antes de reintentar
-      if (attempt < maxRetries) {
-        console.log(`[Cotizador] Reintentando consulta (${attempt + 2}/${maxRetries + 1})...`);
-        await new Promise(r => setTimeout(r, 500));
+      try {
+        if (!countError && typeof totalFilasEsperadas === 'number') {
+          if (totalFilasEsperadas === 0) {
+            tablasRaw = [];
+          } else {
+            const totalPaginas = Math.ceil(totalFilasEsperadas / step);
+            const offsets = Array.from({ length: totalPaginas }, (_, idx) => idx * step);
+            const batchSize = 6;
+            const acumulado: any[] = [];
+
+            for (let i = 0; i < offsets.length; i += batchSize) {
+              const loteOffsets = offsets.slice(i, i + batchSize);
+              const resultadosLote = await Promise.all(loteOffsets.map(offset => descargarPagina(offset)));
+              for (const pagina of resultadosLote) {
+                acumulado.push(...pagina);
+              }
+            }
+            tablasRaw = acumulado;
+          }
+        } else {
+          // Fallback secuencial en caso de que el conteo head falle
+          let hasMore = true;
+          let from = 0;
+          while (hasMore) {
+            const data = await descargarPagina(from);
+            if (data.length === 0) {
+              hasMore = false;
+            } else {
+              tablasRaw.push(...data);
+              from += step;
+              if (data.length < step) hasMore = false;
+            }
+          }
+        }
+
+        // Guardar en caché solo si descargamos exactamente todas las filas esperadas
+        if (tablasRaw.length > 0 && (!totalFilasEsperadas || tablasRaw.length === totalFilasEsperadas)) {
+          cacheTablasRef.current[cacheKey] = {
+            firma: firmaActual,
+            filas: tablasRaw
+          };
+        }
+      } catch (err) {
+        console.error('[Cotizador] Error descargando tablas:', err);
       }
     }
 
@@ -169,9 +433,10 @@ export const CotizadorHerramientas = () => {
 
       // Evaluaremos oferta por oferta
       for (const oferta of ofertasMarca) {
-        // A. REGLAS GENERALES
-        // Diferencial Neto o Monto Solicitado
-        const neto = Number(oferta.monto) - totalSaldos;
+        // Plazo en meses (si es quincenal: 2 quincenas = 1 mes)
+        const plazoEnMeses = esQuincenal ? (Number(oferta.plazo) / 2) : Number(oferta.plazo);
+
+        // A. REGLAS GENERALES RÁPIDAS (Antes de calcular tabla de amortización de seguro)
         if (montoSolicitar > 0) {
           // Modo "Monto a Solicitar": Mostrar ÚNICAMENTE las ofertas cuyo MONTO BRUTO sea exactamente el monto solicitado
           if (Number(oferta.monto) !== montoSolicitar) {
@@ -179,9 +444,9 @@ export const CotizadorHerramientas = () => {
             continue;
           }
         } else {
-          // Modo "Capacidad" (Normal): Diferencial Neto
+          // Filtro rápido preliminar sin seguro (si ni siquiera sin seguro alcanza el diferencial mínimo, descartar antes de correr amortización)
           const difMin = reglas['diferencial_neto_minimo'] || 5000;
-          if (neto < difMin) {
+          if (Number(oferta.monto) - totalSaldos < difMin) {
             errorPrincipal = `Neto inferior a $${difMin}`;
             continue;
           }
@@ -201,16 +466,13 @@ export const CotizadorHerramientas = () => {
               ? (reglas['ieepo_edad_critica_maxima'] || 75)
               : (reglas['imss_bienestar_edad_critica_maxima'] || 75)) 
           : (reglas['edad_critica_maxima'] || 85);
-        // Si es quincenal: 24 quincenas = 1 año. Si es mensual: 12 meses = 1 año.
-        const plazoEnAnios = esQuincenal ? (Number(oferta.plazo) / 24) : (Number(oferta.plazo) / 12);
-        if (edad + plazoEnAnios > edadCritica) {
+        if (excedeEdadCritica(fechaNac, plazoEnMeses, edadCritica)) {
           errorPrincipal = `Edad Crítica excedida (${edadCritica} años)`;
           continue;
         }
 
         // Plazo Máximo (la regla se especifica en meses, ej. 60 meses = 120 quincenas)
         const plazoMaxMeses = reglas['plazo_maximo'] || 60;
-        const plazoEnMeses = esQuincenal ? (Number(oferta.plazo) / 2) : Number(oferta.plazo);
         if (plazoEnMeses > plazoMaxMeses) {
           errorPrincipal = `Plazo mayor al permitido (${plazoMaxMeses} meses)`;
           continue;
@@ -220,6 +482,38 @@ export const CotizadorHerramientas = () => {
         if (montoSolicitar === 0 && Number(oferta.descuento) > capacidadTotalizada) {
           errorPrincipal = `Descuento supera la Capacidad (${capacidadTotalizada})`;
           continue;
+        }
+
+        // Cálculo de seguro (IMSS PENSIONADOS - HOMBRE - VEJEZ / INVALIDEZ) solo para ofertas que ya pasaron capacidad y edad
+        const modalidadSeguro = determinarModalidadSeguro(
+          convenio,
+          tipoTramite,
+          generoActual,
+          tipoPensionActual,
+          fechaNac,
+          plazoEnMeses
+        );
+        const tasaSeguro = obtenerTasaSeguroConfigurada(
+          marca,
+          oferta.id_oferta,
+          plazoEnMeses,
+          Number(oferta.tasa)
+        );
+        const cobroSeguro = calcularMontoSeguro(
+          Number(oferta.monto),
+          plazoEnMeses,
+          tasaSeguro,
+          modalidadSeguro
+        );
+
+        // Validar diferencial neto final descontando el seguro
+        if (montoSolicitar === 0) {
+          const difMin = reglas['diferencial_neto_minimo'] || 5000;
+          const neto = Number(oferta.monto) - totalSaldos - cobroSeguro;
+          if (neto < difMin) {
+            errorPrincipal = `Neto inferior a $${difMin}`;
+            continue;
+          }
         }
 
         // B. REGLA DE PAGOS MÍNIMOS Y MEJORA DE CAT (Excluye CNCA Interno y convenios sin regla de mejora como IMSS BIENESTAR, GOB CDMX, GEM, SEP e IEEPO)
@@ -292,7 +586,11 @@ export const CotizadorHerramientas = () => {
         }
 
         // Si llegó hasta aquí, la oferta es Válida.
-        ofertasViables.push(oferta);
+        ofertasViables.push({
+          ...oferta,
+          cobroSeguro,
+          tipoCobroSeguro: modalidadSeguro
+        });
       }
 
       // Agrupar por ID_OFERTA y PLAZO para mostrar todas las opciones de plazos de cada producto
@@ -314,10 +612,12 @@ export const CotizadorHerramientas = () => {
             }
           }
         });
-        // Ordenar por Plazo ascendentemente (del menor al mayor plazo, sin importar el ID de oferta)
+        // Ordenar por Plazo ascendentemente (del menor al mayor plazo) y, en empate de plazo, de la tasa más alta a la más baja
         resultadosTemp[marca] = Object.values(mejoresPorIdYPlazo).sort((a, b) => {
           const diffPlazo = Number(a.plazo) - Number(b.plazo);
           if (diffPlazo !== 0) return diffPlazo;
+          const diffTasa = Number(b.tasa) - Number(a.tasa);
+          if (diffTasa !== 0) return diffTasa;
           return a.id_oferta.localeCompare(b.id_oferta);
         });
       } else {
@@ -338,10 +638,10 @@ export const CotizadorHerramientas = () => {
   }
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 lg:p-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 sm:gap-8 p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto animate-in fade-in slide-in-from-bottom-4 duration-700">
       
       {/* PANEL DE CAPTURA (IZQUIERDA) */}
-      <div className="xl:col-span-4 space-y-6 bg-neutral-900/50 backdrop-blur-sm p-8 rounded-[2.5rem] border border-neutral-800 shadow-2xl relative overflow-hidden">
+      <div className="xl:col-span-4 space-y-6 bg-neutral-900/50 backdrop-blur-sm p-5 sm:p-8 rounded-[2rem] sm:rounded-[2.5rem] border border-neutral-800 shadow-2xl relative overflow-hidden">
         {/* Glow effect */}
         <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
         
@@ -430,8 +730,13 @@ export const CotizadorHerramientas = () => {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-               <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest ml-2">Edad</label>
-               <input type="number" value={edad === 0 ? '' : edad} onChange={e => setEdad(Number(e.target.value))} className="w-full mt-1 bg-black/50 border border-neutral-800 rounded-2xl p-4 text-white font-black outline-none focus:border-indigo-500 text-lg" />
+               <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest ml-2">Fecha de Nacimiento</label>
+               <input
+                 type="date"
+                 value={fechaNacimiento}
+                 onChange={e => setFechaNacimiento(e.target.value)}
+                 className="w-full mt-1 bg-black/50 border border-neutral-800 rounded-2xl p-4 text-white font-black outline-none focus:border-indigo-500 text-sm uppercase"
+               />
             </div>
             <div>
                <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest ml-2">Trámite</label>
@@ -445,6 +750,40 @@ export const CotizadorHerramientas = () => {
                </select>
             </div>
           </div>
+
+          {convenio === 'IMSS PENSIONADOS' && (
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest ml-2">Género</label>
+                <select
+                  value={genero}
+                  onChange={e => setGenero(e.target.value)}
+                  className="w-full mt-1 bg-black/50 border border-neutral-800 rounded-2xl p-4 text-white font-black outline-none focus:border-indigo-500 text-sm"
+                >
+                  <option value="HOMBRE">HOMBRE</option>
+                  <option value="MUJER">MUJER</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest ml-2">Tipo de Pensión</label>
+                <select
+                  value={tipoPension}
+                  onChange={e => setTipoPension(e.target.value)}
+                  className="w-full mt-1 bg-black/50 border border-neutral-800 rounded-2xl p-4 text-white font-black outline-none focus:border-indigo-500 text-sm"
+                >
+                  <option value="CESANTIA">CESANTIA</option>
+                  <option value="VEJEZ">VEJEZ</option>
+                  <option value="VIUDEZ">VIUDEZ</option>
+                  <option value="ORFANDAD">ORFANDAD</option>
+                  <option value="ASCENDIENTES">ASCENDIENTES</option>
+                  <option value="VIUDEZ - ORFANDAD">VIUDEZ - ORFANDAD</option>
+                  <option value="INCAPACIDAD PERMANENTE PARCIAL">INCAPACIDAD PERMANENTE PARCIAL</option>
+                  <option value="INCAPACIDAD PERMANENTE TOTAL / INCAPACIDAD">INCAPACIDAD PERMANENTE TOTAL / INCAPACIDAD</option>
+                  <option value="INVALIDEZ">INVALIDEZ</option>
+                </select>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="pt-6 border-t border-neutral-800/80">
@@ -510,9 +849,11 @@ export const CotizadorHerramientas = () => {
             onClick={() => {
               setCapacidadTotal(1000);
               setMontoSolicitar(0);
-              setEdad(35);
+              setFechaNacimiento('');
               setConvenio('IMSS PENSIONADOS');
               setTipoTramite('CNCA INTERNO');
+              setGenero('HOMBRE');
+              setTipoPension('CESANTIA');
               setCreditos([]);
               setResultados({});
               setErroresMarcas({});
@@ -528,9 +869,9 @@ export const CotizadorHerramientas = () => {
 
       {/* RESULTADOS MULTIMARCA (DERECHA) */}
       <div className="xl:col-span-8 space-y-6">
-        <div className="flex items-center justify-between">
-           <h3 className="text-3xl font-black italic uppercase text-white">Matriz de Ofertas</h3>
-           <div className="text-right">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+           <h3 className="text-2xl sm:text-3xl font-black italic uppercase text-white">Matriz de Ofertas</h3>
+           <div className="sm:text-right">
              <span className="block text-xs font-bold text-neutral-500 uppercase tracking-widest">Total a Liquidar</span>
              <span className="block text-xl font-black text-indigo-400">${totalSaldosFinal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
            </div>
@@ -657,9 +998,20 @@ export const CotizadorHerramientas = () => {
                             </div>
                             <div className="text-right">
                               <span className="block text-[9px] font-bold text-neutral-500 uppercase">Neto Libre</span>
-                              <span className="block text-lg font-black text-emerald-400">${(Number(o.monto) - totalSaldosFinal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                              <span className="block text-lg font-black text-emerald-400">${(Number(o.monto) - totalSaldosFinal - (o.cobroSeguro || 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                             </div>
                           </div>
+
+                          {(o.cobroSeguro || 0) > 0 && (
+                            <div className="flex justify-between items-center bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-1.5">
+                              <span className="text-[9px] font-black text-amber-400 uppercase tracking-wider">
+                                Seguro ({o.tipoCobroSeguro === '12_MESES' ? '1er Año - 12 Meses' : 'Plazo Total 100%'})
+                              </span>
+                              <span className="text-xs font-black text-amber-300">
+                                -${Number(o.cobroSeguro).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </span>
+                            </div>
+                          )}
 
                           <div className="grid grid-cols-3 gap-2 pt-2 border-t border-neutral-800/50">
                             <div className="text-center">

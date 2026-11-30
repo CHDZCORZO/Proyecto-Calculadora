@@ -240,19 +240,19 @@ export function RankingSection() {
   const creditosGlobalesActuales = displayStaff.reduce((acc, curr) => acc + curr.total_ventas, 0);
 
   return (
-    <div className="p-6 md:p-12 text-neutral-100 font-sans selection:bg-indigo-500/30">
-      <div className="max-w-[1600px] mx-auto space-y-16">
+    <div className="p-4 sm:p-6 md:p-12 text-neutral-100 font-sans selection:bg-indigo-500/30">
+      <div className="max-w-[1600px] mx-auto space-y-10 md:space-y-16">
 
         {/* CABECERA */}
-        <header className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-neutral-800 pb-10">
+        <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 md:gap-6 border-b border-neutral-800 pb-6 md:pb-10">
           <div>
             <div className="flex items-center gap-3 mb-2">
-              <TrophyIcon className="text-indigo-500 w-8 h-8" />
-              <h1 className="text-5xl font-black italic tracking-tighter text-white">
+              <TrophyIcon className="text-indigo-500 w-7 h-7 sm:w-8 sm:h-8 flex-shrink-0" />
+              <h1 className="text-3xl sm:text-4xl md:text-5xl font-black italic tracking-tighter text-white">
                 CLEARVOICE <span className="text-indigo-500">PERFORMANCE</span>
               </h1>
             </div>
-            <p className="text-lg text-neutral-500 font-medium uppercase tracking-widest">
+            <p className="text-xs sm:text-sm md:text-lg text-neutral-500 font-medium uppercase tracking-widest">
               Ranking de Productividad • Basado en SAP
             </p>
           </div>
@@ -270,30 +270,30 @@ export function RankingSection() {
         </section>
 
         {/* SECCIÓN 2: RANKING DINÁMICO */}
-        <section className="space-y-10">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <h2 className="text-3xl font-black uppercase italic text-white">Elite Ranking 50/50</h2>
+        <section className="space-y-6 md:space-y-10">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 md:gap-6">
+            <h2 className="text-2xl sm:text-3xl font-black uppercase italic text-white">Elite Ranking 50/50</h2>
 
             {/* FILTROS */}
-            <div className="flex flex-wrap gap-4 bg-neutral-900 p-3 rounded-2xl border border-neutral-800 shadow-inner">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-3 sm:gap-4 bg-neutral-900 p-3 rounded-2xl border border-neutral-800 shadow-inner w-full lg:w-auto">
               {/* Filtro Mes */}
-              <div className="flex items-center gap-2 px-3 border-r border-neutral-800 relative">
-                <Calendar className="w-4 h-4 text-indigo-500 pointer-events-none" />
+              <div className="flex items-center gap-2 px-3 py-1.5 sm:py-0 border-b sm:border-b-0 sm:border-r border-neutral-800 relative">
+                <Calendar className="w-4 h-4 text-indigo-500 pointer-events-none flex-shrink-0" />
                 <input
                   type="month"
                   value={selectedMonth}
                   onChange={(e) => setSelectedMonth(e.target.value)}
-                  className="relative bg-transparent text-xs font-black uppercase outline-none text-neutral-200 cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                  className="w-full relative bg-transparent text-xs font-black uppercase outline-none text-neutral-200 cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
                 />
               </div>
 
               {/* Filtro Periodo */}
-              <div className="flex items-center gap-2 px-3 border-r border-neutral-800">
-                <LayoutDashboard className="w-4 h-4 text-indigo-500" />
+              <div className="flex items-center gap-2 px-3 py-1.5 sm:py-0 border-b sm:border-b-0 lg:border-r border-neutral-800">
+                <LayoutDashboard className="w-4 h-4 text-indigo-500 flex-shrink-0" />
                 <select
                   value={filtroPeriodo}
                   onChange={(e) => setFiltroPeriodo(e.target.value)}
-                  className="bg-transparent text-xs font-black uppercase outline-none text-neutral-200 cursor-pointer"
+                  className="w-full bg-transparent text-xs font-black uppercase outline-none text-neutral-200 cursor-pointer"
                 >
                   <option value="Mes Completo" className="bg-neutral-900">Mes Completo</option>
                   <option value="Semana 1" className="bg-neutral-900">Semana 1 (Días 1-7)</option>
@@ -305,24 +305,24 @@ export function RankingSection() {
               </div>
 
               {/* Filtro Sucursal */}
-              <div className="flex items-center gap-2 px-3 border-r border-neutral-800">
-                <LayoutDashboard className="w-4 h-4 text-indigo-500" />
+              <div className="flex items-center gap-2 px-3 py-1.5 sm:py-0 border-b sm:border-b-0 sm:border-r border-neutral-800">
+                <LayoutDashboard className="w-4 h-4 text-indigo-500 flex-shrink-0" />
                 <select
                   value={filtroSucursal}
                   onChange={(e) => setFiltroSucursal(e.target.value)}
-                  className="bg-transparent text-xs font-black uppercase outline-none text-neutral-200 cursor-pointer"
+                  className="w-full bg-transparent text-xs font-black uppercase outline-none text-neutral-200 cursor-pointer"
                 >
                   {sucursalesUnicas.map(s => <option key={s} value={s} className="bg-neutral-900">{s}</option>)}
                 </select>
               </div>
 
               {/* Filtro Producto */}
-              <div className="flex items-center gap-2 px-3">
-                <Filter className="w-4 h-4 text-indigo-500" />
+              <div className="flex items-center gap-2 px-3 py-1.5 sm:py-0">
+                <Filter className="w-4 h-4 text-indigo-500 flex-shrink-0" />
                 <select
                   value={filtroProducto}
                   onChange={(e) => setFiltroProducto(e.target.value)}
-                  className="bg-transparent text-xs font-black uppercase outline-none text-neutral-200 cursor-pointer"
+                  className="w-full bg-transparent text-xs font-black uppercase outline-none text-neutral-200 cursor-pointer"
                 >
                   {productosUnicos.map(prod => (
                     <option key={prod} value={prod} className="bg-neutral-900">{prod}</option>
@@ -333,8 +333,8 @@ export function RankingSection() {
           </div>
 
           {/* GRID DE CARTAS GIGANTES */}
-          <div className="bg-neutral-900/30 p-10 rounded-[4rem] border border-neutral-800/50 shadow-3xl">
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-12 place-items-center">
+          <div className="bg-neutral-900/30 p-4 sm:p-6 md:p-10 rounded-[2rem] sm:rounded-[3rem] md:rounded-[4rem] border border-neutral-800/50 shadow-3xl">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-8 sm:gap-10 md:gap-12 place-items-center">
               {displayStaff.length > 0 ? (() => {
                 const metaGlobalBase = configMensual.meta_mensual_base || 150000;
                 const metasIndividuales = configMensual.metas_individuales || {};

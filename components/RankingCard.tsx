@@ -29,7 +29,7 @@ export const RankingCard = ({
 
   return (
     <div
-      className={`relative group w-80 h-[540px] rounded-[3rem] border-2 ${styles.border} bg-gradient-to-br ${styles.bg} shadow-2xl overflow-hidden transition-all duration-500 hover:scale-[1.03] animate-in fade-in slide-in-from-bottom-10`}
+      className={`relative group w-full max-w-[320px] h-[540px] rounded-[3rem] border-2 ${styles.border} bg-gradient-to-br ${styles.bg} shadow-2xl overflow-hidden transition-all duration-500 hover:scale-[1.03] animate-in fade-in slide-in-from-bottom-10`}
       onMouseMove={(e) => {
         const rect = e.currentTarget.getBoundingClientRect();
         const x = e.clientX - rect.left;

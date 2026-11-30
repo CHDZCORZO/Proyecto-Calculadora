@@ -15,7 +15,8 @@ import {
   User,
   Trash2,
   Settings2,
-  Search
+  Search,
+  Download
 } from 'lucide-react';
 import Link from 'next/link';
 import { DayPicker } from 'react-day-picker';
@@ -24,6 +25,7 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { createClient } from '../../utils/supabase/client';
 import { createUser, getUsersList, deleteUserAccount, updateUserAccount } from '../actions/users';
+import { ThemeToggle } from '../../components/ThemeToggle';
 
 export default function AdminPage() {
   const supabase = createClient();
@@ -123,6 +125,39 @@ export default function AdminPage() {
   const [guardandoReglas, setGuardandoReglas] = useState(false);
   const [reglasMsg, setReglasMsg] = useState('');
   const [uploadPadronStatus, setUploadPadronStatus] = useState<{msg: string, type: 'idle' | 'loading' | 'success' | 'error'}>({ msg: '', type: 'idle' });
+  const [fotosAsesores, setFotosAsesores] = useState<any[]>([]);
+  const [busquedaFotos, setBusquedaFotos] = useState<string>('');
+
+  const fetchFotosAsesores = async () => {
+    const { data } = await supabase
+      .from('asesores_meta')
+      .select('*')
+      .order('nombre', { ascending: true });
+    if (data) setFotosAsesores(data);
+  };
+
+  const eliminarFotoAsesor = async (nombre: string, photoUrl?: string) => {
+    if (!confirm(`¿Estás seguro de eliminar la fotografía de ${nombre}?`)) return;
+    try {
+      // Intentar borrar el archivo del bucket 'fotos' si podemos extraer el nombre del archivo de la URL
+      if (photoUrl) {
+        const marker = '/storage/v1/object/public/fotos/';
+        const idx = photoUrl.indexOf(marker);
+        if (idx !== -1) {
+          const filePath = decodeURIComponent(photoUrl.substring(idx + marker.length));
+          await supabase.storage.from('fotos').remove([filePath]);
+        }
+      }
+
+      const { error } = await supabase.from('asesores_meta').delete().eq('nombre', nombre);
+      if (error) throw error;
+
+      fetchFotosAsesores();
+    } catch (err: any) {
+      console.error('Error al eliminar foto:', err);
+      alert('Error al eliminar la foto: ' + (err.message || err));
+    }
+  };
 
   const fetchReglasCotizador = async () => {
     const { data } = await supabase.from('reglas_cotizador').select('*').order('marca');
@@ -207,6 +242,7 @@ export default function AdminPage() {
       fetchArchivos();
       fetchUsers();
       fetchReglasCotizador();
+      fetchFotosAsesores();
     }
   }, [isClient]);
 
@@ -291,6 +327,66 @@ export default function AdminPage() {
 
     if (error) {
       console.error('Error saving config:', error);
+    }
+  };
+
+  const descargarLayoutReporteMensual = async () => {
+    try {
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet('Reporte Mensual');
+
+      worksheet.columns = [
+        { header: 'Nombre Asesor', key: 'nombre', width: 25 },
+        { header: 'Monto', key: 'monto', width: 16 },
+        { header: 'Columna C (Opcional)', key: 'colC', width: 20 },
+        { header: 'Columna D (Opcional)', key: 'colD', width: 20 },
+        { header: 'Producto', key: 'producto', width: 24 },
+        { header: 'Columna F (Opcional)', key: 'colF', width: 20 },
+        { header: 'Sucursal', key: 'sucursal', width: 18 },
+        { header: 'Supervisor', key: 'supervisor', width: 20 },
+        { header: 'ID SAP', key: 'id_sap', width: 16 },
+        { header: 'Fecha de Venta', key: 'fecha_venta', width: 18 }
+      ];
+
+      // Estilo de encabezados
+      const headerRow = worksheet.getRow(1);
+      headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      headerRow.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF4F46E5' }
+      };
+      headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // Fila de ejemplo
+      worksheet.addRow({
+        nombre: 'JUAN PEREZ',
+        monto: 25000.00,
+        colC: '',
+        colD: '',
+        producto: 'CNCA INTERNO',
+        colF: '',
+        sucursal: 'TOLUCA',
+        supervisor: 'SUPERVISOR EJEMPLO',
+        id_sap: '52075133',
+        fecha_venta: '15/11/2026'
+      });
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'Layout_Reporte_Mensual_SAP.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Error al generar layout:', err);
+      alert('No se pudo generar el archivo de layout.');
     }
   };
 
@@ -529,6 +625,9 @@ export default function AdminPage() {
       if (dbError) throw dbError;
 
       alert(`Foto de ${nombreInput} guardada correctamente.`);
+      (document.getElementById('nombreAsesorFoto') as HTMLInputElement).value = '';
+      e.target.value = '';
+      fetchFotosAsesores();
     } catch (error) {
       console.error("Error uploading photo:", error);
       alert("Hubo un error subiendo la foto.");
@@ -628,19 +727,22 @@ export default function AdminPage() {
     <div className="min-h-screen bg-neutral-950 text-white font-sans selection:bg-indigo-500/30">
       {/* Barra Superior de Navegación */}
       <nav className="border-b border-neutral-800 bg-black/20 backdrop-blur-md sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           <Link href="/" className="flex items-center gap-2 text-neutral-400 hover:text-white transition-all group">
             <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
             <span className="text-xs font-black uppercase tracking-widest">Volver al Ranking</span>
           </Link>
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-indigo-500" />
-            <span className="text-[10px] font-black text-neutral-500 uppercase tracking-[0.2em]">Modo Administrador</span>
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <div className="hidden sm:flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-indigo-500" />
+              <span className="text-[10px] font-black text-neutral-500 uppercase tracking-[0.2em]">Modo Administrador</span>
+            </div>
           </div>
         </div>
       </nav>
 
-      <main className="max-w-4xl mx-auto py-12 px-6 space-y-8">
+      <main className="max-w-4xl mx-auto py-8 sm:py-12 px-4 sm:px-6 space-y-8">
         {/* Encabezado */}
         <div className="space-y-2">
           <h1 className="text-4xl font-black italic tracking-tighter uppercase text-white">
@@ -695,6 +797,17 @@ export default function AdminPage() {
             <p className="text-xs text-yellow-500/80 font-bold uppercase text-center mt-2">
               ⚠️ Asegúrate de que el mes seleccionado ({uploadMonth}) sea el correcto antes de subir tu archivo. Los datos se sobrescribirán solo para este mes.
             </p>
+
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                onClick={descargarLayoutReporteMensual}
+                className="inline-flex items-center gap-2 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all"
+              >
+                <Download className="w-4 h-4" />
+                Descargar Layout de Ejemplo (.xlsx)
+              </button>
+            </div>
           </div>
 
           <div className="relative group">
@@ -1213,30 +1326,125 @@ export default function AdminPage() {
 
       {/* GESTIÓN DE FOTOGRAFÍAS */}
       <div className="max-w-4xl mx-auto bg-neutral-900 border border-neutral-800 rounded-[2.5rem] p-10 shadow-2xl space-y-6 mt-8 mb-12">
-        <div className="flex items-center gap-3">
-          <div className="bg-indigo-500/10 p-2 rounded-lg">
-            <User className="w-5 h-5 text-indigo-500" />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-800 pb-6">
+          <div className="flex items-center gap-3">
+            <div className="bg-indigo-500/10 p-2 rounded-lg">
+              <User className="w-5 h-5 text-indigo-500" />
+            </div>
+            <div>
+              <h2 className="text-xl font-black uppercase tracking-tight">Cargar Fotos de Asesores</h2>
+              <p className="text-[10px] text-neutral-500 font-bold uppercase tracking-widest mt-0.5">
+                Las fotos se asocian por nombre (escríbelo igual que en el reporte SAP)
+              </p>
+            </div>
           </div>
-          <h2 className="text-xl font-black uppercase tracking-tight">Cargar Fotos de Asesores</h2>
+          <span className="text-[10px] font-bold text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-3 py-1 rounded-full self-start sm:self-center uppercase tracking-widest">
+            {fotosAsesores.length} fotos cargadas
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
           <input
             type="text"
             id="nombreAsesorFoto"
             placeholder="Nombre exacto (como en Excel)"
-            className="bg-black/40 border border-neutral-800 rounded-xl px-4 py-3 outline-none focus:border-indigo-500 text-sm font-bold text-white"
+            className="bg-black/40 border border-neutral-800 rounded-xl px-4 py-3 outline-none focus:border-indigo-500 text-sm font-bold text-white uppercase"
           />
           <input
             type="file"
             accept="image/*"
             onChange={procesarFoto}
-            className="text-xs text-neutral-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-black file:bg-indigo-500 file:text-white hover:file:bg-indigo-600 cursor-pointer"
+            className="text-xs text-neutral-500 file:mr-4 file:py-2.5 file:px-5 file:rounded-full file:border-0 file:text-xs file:font-black file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer"
           />
         </div>
-        <p className="text-[9px] text-neutral-600 uppercase">
-          * Las fotos se asocian por nombre. Asegúrate de escribirlo igual que en el reporte SAP.
-        </p>
+
+        {/* LISTADO DE FOTOS CARGADAS */}
+        <div className="pt-6 border-t border-neutral-800 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h3 className="text-xs font-black text-neutral-400 uppercase tracking-widest">
+              Fotografías Registradas
+            </h3>
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
+              <input
+                type="text"
+                placeholder="Buscar asesor..."
+                value={busquedaFotos}
+                onChange={(e) => setBusquedaFotos(e.target.value)}
+                className="w-full bg-black/50 border border-neutral-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-neutral-500 font-bold outline-none focus:border-indigo-500 transition-all"
+              />
+            </div>
+          </div>
+
+          {(() => {
+            const q = busquedaFotos.toLowerCase().trim();
+            const fotosFiltradas = fotosAsesores.filter(f =>
+              !q || (f.nombre || '').toLowerCase().includes(q)
+            );
+
+            if (fotosAsesores.length === 0) {
+              return (
+                <p className="text-xs font-bold text-neutral-600 uppercase text-center py-6 bg-black/20 rounded-2xl border border-neutral-800">
+                  No hay fotografías cargadas actualmente
+                </p>
+              );
+            }
+
+            if (fotosFiltradas.length === 0) {
+              return (
+                <p className="text-xs font-bold text-neutral-500 uppercase text-center py-6 bg-black/20 rounded-2xl border border-neutral-800">
+                  No se encontró ningún asesor con ese nombre
+                </p>
+              );
+            }
+
+            return (
+              <div className="max-h-[340px] overflow-y-auto pr-1 custom-scrollbar">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                  {fotosFiltradas.map((item) => (
+                    <div
+                      key={item.nombre}
+                      className="bg-black/40 border border-neutral-800 hover:border-neutral-700 rounded-2xl p-3 flex items-center justify-between gap-3 transition-all group"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-11 h-11 rounded-xl overflow-hidden bg-neutral-800 border border-neutral-700 flex-shrink-0">
+                          {item.photo_url ? (
+                            <img
+                              src={item.photo_url}
+                              alt={item.nombre}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center">
+                              <User className="w-5 h-5 text-neutral-500" />
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-black text-white uppercase truncate" title={item.nombre}>
+                            {item.nombre}
+                          </p>
+                          <span className="text-[9px] font-bold text-emerald-400 uppercase tracking-wider">
+                            Foto Activa
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => eliminarFotoAsesor(item.nombre, item.photo_url)}
+                        className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 p-2 rounded-xl transition-colors flex-shrink-0"
+                        title={`Eliminar foto de ${item.nombre}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
       </div>
 
       {/* GESTIÓN DE USUARIOS */}
@@ -1464,11 +1672,11 @@ export default function AdminPage() {
         )}
 
         <div className="space-y-8 relative z-10">
-          {Array.from(new Set(reglasCotizador.map(r => r.marca))).map(marca => (
+          {Array.from(new Set(reglasCotizador.filter(r => r.marca !== 'SEGURO_IMSS').map(r => r.marca))).map(marca => (
             <div key={marca} className="space-y-4">
               <h3 className="text-sm font-black text-indigo-400 uppercase tracking-widest border-b border-neutral-800 pb-2">{marca}</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {reglasCotizador.filter(r => r.marca === marca).map((regla, idx) => (
+                {reglasCotizador.filter(r => r.marca === marca).map((regla) => (
                   <div key={regla.id} className="bg-black/40 border border-neutral-800 rounded-xl p-4 flex flex-col justify-between">
                     <div className="mb-3">
                       <span className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">{regla.regla_key}</span>
@@ -1476,7 +1684,7 @@ export default function AdminPage() {
                     </div>
                     <input
                       type="number"
-                      step="0.01"
+                      step="0.0001"
                       value={regla.regla_value}
                       onChange={(e) => {
                         const newReglas = [...reglasCotizador];
@@ -1491,6 +1699,84 @@ export default function AdminPage() {
               </div>
             </div>
           ))}
+        </div>
+      </div>
+
+      {/* TASAS PARA CÁLCULO DE SEGURO (IMSS PENSIONADOS) */}
+      <div className="max-w-4xl mx-auto bg-neutral-900 border border-neutral-800 rounded-[2.5rem] p-10 shadow-2xl space-y-6 mb-12 relative overflow-hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10 border-b border-neutral-800 pb-6">
+          <div className="flex items-center gap-3">
+            <div className="bg-amber-500/10 p-2 rounded-lg border border-amber-500/20">
+              <ShieldCheck className="w-5 h-5 text-amber-400" />
+            </div>
+            <div>
+              <h2 className="text-xl font-black uppercase tracking-tight text-white">Tasas para Cálculo de Seguro</h2>
+              <p className="text-xs text-neutral-500 font-bold uppercase tracking-widest mt-0.5">
+                IMSS PENSIONADOS • Tasa mensual (%) usada en la tabla de amortización del seguro
+              </p>
+            </div>
+          </div>
+          <button 
+            onClick={guardarReglas}
+            disabled={guardandoReglas}
+            className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-black uppercase tracking-widest text-xs px-6 py-3 rounded-xl transition-all flex items-center gap-2 self-start sm:self-center"
+          >
+            {guardandoReglas ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+            Guardar Tasas
+          </button>
+        </div>
+
+        {reglasMsg && (
+          <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-3 rounded-xl text-sm font-bold uppercase tracking-widest relative z-10 text-center">
+            {reglasMsg}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 relative z-10">
+          {[
+            { titulo: 'CONSUBANCO (CSB)', prefijo: 'tasa_seguro_csb_' },
+            { titulo: 'OPCIPRES (OPC)', prefijo: 'tasa_seguro_opc_' }
+          ].map(grupo => {
+            const filas = reglasCotizador
+              .filter(r => r.marca === 'SEGURO_IMSS' && (r.regla_key || '').startsWith(grupo.prefijo))
+              .sort((a, b) => (a.regla_key || '').localeCompare(b.regla_key || ''));
+
+            return (
+              <div key={grupo.prefijo} className="bg-black/40 border border-neutral-800 rounded-2xl overflow-hidden">
+                <div className="bg-neutral-950 px-5 py-3.5 border-b border-neutral-800 flex items-center justify-between">
+                  <span className="text-xs font-black text-indigo-400 uppercase tracking-widest">{grupo.titulo}</span>
+                  <span className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Tasa Mensual (%)</span>
+                </div>
+                <div className="divide-y divide-neutral-800/60">
+                  {filas.map(regla => (
+                    <div key={regla.id} className="px-5 py-3 flex items-center justify-between gap-4 hover:bg-neutral-900/50 transition-colors">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-neutral-200 truncate" title={regla.descripcion}>
+                          {(regla.descripcion || '').replace(/^CONSUBANCO - |^OPCIPRES - /i, '')}
+                        </p>
+                        <span className="text-[9px] font-bold text-neutral-600 uppercase tracking-wider">{regla.regla_key}</span>
+                      </div>
+                      <div className="relative w-28 flex-shrink-0">
+                        <input
+                          type="number"
+                          step="0.0001"
+                          value={regla.regla_value}
+                          onChange={(e) => {
+                            const newReglas = [...reglasCotizador];
+                            const index = newReglas.findIndex(r => r.id === regla.id);
+                            newReglas[index].regla_value = e.target.value;
+                            setReglasCotizador(newReglas);
+                          }}
+                          className="w-full bg-neutral-900 border border-neutral-700 rounded-lg pl-3 pr-7 py-1.5 outline-none focus:border-indigo-500 text-sm font-black text-amber-400 text-right transition-colors"
+                        />
+                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-black text-neutral-500">%</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
