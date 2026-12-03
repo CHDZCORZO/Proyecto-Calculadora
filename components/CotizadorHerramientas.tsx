@@ -166,16 +166,26 @@ export const CotizadorHerramientas = () => {
     plazoEnMeses: number
   ): 'PLAZO_TOTAL' | '12_MESES' | null => {
     if (conv !== 'IMSS PENSIONADOS') return null;
-    if (gen !== 'HOMBRE') return null;
-    if (pension !== 'VEJEZ' && pension !== 'INVALIDEZ') return null;
 
-    // Regla 3 (Prioridad alta, aplica para TODOS los trámites incluyendo CNCA e INTERCOMPAÑÍA):
+    const esHombreVejezOInvalidez = gen === 'HOMBRE' && (pension === 'VEJEZ' || pension === 'INVALIDEZ');
+
+    // Clientes distintos a Hombre con pensión Vejez o Invalidez (Mujeres o Hombres con otra pensión):
+    // Aplica a TODOS los trámites (incluyendo CNCA e INTERCOMPAÑÍA).
+    // Si Edad actual + Plazo supera los 80 años exactos -> cobro de seguro por 1 año (12 meses)
+    if (!esHombreVejezOInvalidez) {
+      if (excedeEdadCritica(fechaNac, plazoEnMeses, 80)) {
+        return '12_MESES';
+      }
+      return null;
+    }
+
+    // Regla 3 para Hombre Vejez / Invalidez (Prioridad alta, aplica para TODOS los trámites incluyendo CNCA e INTERCOMPAÑÍA):
     // Si fecha de nacimiento + plazo supera los 75 años exactos -> 100% del cálculo del seguro
     if (excedeEdadCritica(fechaNac, plazoEnMeses, 75)) {
       return 'PLAZO_TOTAL';
     }
 
-    // Para CNCA e INTERCOMPAÑÍA solo aplica la Regla 3
+    // Para CNCA e INTERCOMPAÑÍA solo aplica la Regla 3 en Hombre Vejez / Invalidez
     if (tramite === 'CNCA' || tramite === 'INTERCOMPAÑÍA') {
       return null;
     }
@@ -452,7 +462,13 @@ export const CotizadorHerramientas = () => {
           }
         }
 
-        // Edad Crítica (75 para IMSS BIENESTAR, GOB CDMX, GEM, SEP e IEEPO; 80 para MiDinerito; 85 para IMSS PENSIONADOS)
+        // Edad Crítica (75 para IMSS BIENESTAR, GOB CDMX, GEM, SEP e IEEPO; 80 para MiDinerito;
+        // en IMSS PENSIONADOS: 80 para Hombre con pensión Vejez o Invalidez, y 85 para el resto)
+        const esHombreVejezOInvalidez =
+          convenio === 'IMSS PENSIONADOS' &&
+          generoActual === 'HOMBRE' &&
+          (tipoPensionActual === 'VEJEZ' || tipoPensionActual === 'INVALIDEZ');
+
         const edadCritica = convenio === 'MiDinerito'
           ? (reglas['midinerito_edad_critica_maxima'] || 80)
           : esQuincenal 
@@ -465,6 +481,8 @@ export const CotizadorHerramientas = () => {
               : convenio === 'IEEPO'
               ? (reglas['ieepo_edad_critica_maxima'] || 75)
               : (reglas['imss_bienestar_edad_critica_maxima'] || 75)) 
+          : esHombreVejezOInvalidez
+          ? 80
           : (reglas['edad_critica_maxima'] || 85);
         if (excedeEdadCritica(fechaNac, plazoEnMeses, edadCritica)) {
           errorPrincipal = `Edad Crítica excedida (${edadCritica} años)`;
