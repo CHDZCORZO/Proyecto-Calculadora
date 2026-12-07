@@ -45,6 +45,25 @@ export const CotizadorHerramientas = () => {
   const [resultados, setResultados] = useState<Record<string, Oferta[]>>({});
   const [erroresMarcas, setErroresMarcas] = useState<Record<string, string>>({});
   const [marcasEvaluadas, setMarcasEvaluadas] = useState<string[]>([]);
+  const [plazoSeleccionado, setPlazoSeleccionado] = useState<number | null>(null);
+
+  const plazosDisponibles = Array.from(
+    new Set(
+      Object.values(resultados)
+        .flat()
+        .map(o => Number(o.plazo))
+        .filter(p => !isNaN(p) && p > 0)
+    )
+  ).sort((a, b) => b - a);
+
+  useEffect(() => {
+    if (plazosDisponibles.length > 0) {
+      setPlazoSeleccionado(plazosDisponibles[0]);
+    } else {
+      setPlazoSeleccionado(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resultados]);
 
   // Refs para garantizar que calcularOfertas siempre use los valores más recientes
   const convenioRef = useRef(convenio);
@@ -901,7 +920,40 @@ export const CotizadorHerramientas = () => {
             <p className="font-black uppercase tracking-widest">Ingresa datos y calcula</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="space-y-6">
+            {/* SELECTOR DE PLAZO DISPONIBLE (DE MAYOR A MENOR) */}
+            {plazosDisponibles.length > 0 && (() => {
+              const esQuincenalUI = convenio === 'IMSS BIENESTAR' || convenio === 'GOB CDMX' || convenio === 'GEM' || convenio === 'SEP' || convenio === 'IEEPO';
+              const unidadPlazo = esQuincenalUI ? 'Quincenas' : 'Meses';
+              return (
+                <div className="bg-neutral-900/60 border border-neutral-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest ml-1 whitespace-nowrap">
+                    Plazos Disponibles:
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {plazosDisponibles.map(plazo => {
+                      const activo = plazoSeleccionado === plazo;
+                      return (
+                        <button
+                          key={plazo}
+                          type="button"
+                          onClick={() => setPlazoSeleccionado(plazo)}
+                          className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
+                            activo
+                              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/30 scale-[1.02]'
+                              : 'bg-black/40 border border-neutral-800 text-neutral-400 hover:text-white hover:border-indigo-500/50'
+                          }`}
+                        >
+                          {plazo} {unidadPlazo}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             
             {/* Iterar sobre todas las marcas evaluadas */}
             {marcasEvaluadas.map(marca => {
@@ -923,15 +975,33 @@ export const CotizadorHerramientas = () => {
               }
 
               if (ofertas && ofertas.length > 0) {
+                const ofertasFiltradas = plazoSeleccionado !== null
+                  ? ofertas.filter(o => Number(o.plazo) === plazoSeleccionado)
+                  : ofertas;
+
                 if (convenio === 'IMSS BIENESTAR' || convenio === 'GOB CDMX' || convenio === 'GEM' || convenio === 'SEP' || convenio === 'IEEPO') {
                   // Sub-agrupar por id_oferta para mostrar una tarjeta/tabla independiente por cada producto
                   const ofertasPorId: Record<string, Oferta[]> = {};
-                  ofertas.forEach(o => {
+                  ofertasFiltradas.forEach(o => {
                     if (!ofertasPorId[o.id_oferta]) ofertasPorId[o.id_oferta] = [];
                     ofertasPorId[o.id_oferta].push(o);
                   });
 
-                  return Object.entries(ofertasPorId).map(([idOferta, ofertasSub]) => (
+                  const entries = Object.entries(ofertasPorId);
+                  if (entries.length === 0) {
+                    return (
+                      <div key={marca} className="bg-gradient-to-br from-neutral-900 to-black border border-neutral-800 rounded-[2.5rem] p-6 shadow-2xl">
+                        <div className="flex justify-between items-center mb-4">
+                          <span className="font-black italic text-white text-2xl tracking-tight">{marca}</span>
+                        </div>
+                        <p className="text-xs font-bold text-neutral-500 uppercase tracking-widest py-6 text-center bg-black/30 rounded-2xl border border-neutral-800/60">
+                          Sin ofertas disponibles en {plazoSeleccionado} Quincenas
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  return entries.map(([idOferta, ofertasSub]) => (
                     <div key={`${marca}-${idOferta}`} className="bg-gradient-to-br from-neutral-900 to-black border border-neutral-800 rounded-[2.5rem] p-6 shadow-2xl relative overflow-hidden group">
                       <div className="absolute inset-0 bg-indigo-500/5 opacity-0 group-hover:opacity-100 transition-opacity" />
                       
@@ -1000,7 +1070,11 @@ export const CotizadorHerramientas = () => {
                     </div>
 
                     <div className="space-y-3 relative z-10">
-                      {ofertas.map((o, idx) => (
+                      {ofertasFiltradas.length === 0 ? (
+                        <p className="text-xs font-bold text-neutral-500 uppercase tracking-widest py-8 text-center bg-black/30 rounded-2xl border border-neutral-800/60">
+                          Sin ofertas disponibles en {plazoSeleccionado} Meses
+                        </p>
+                      ) : ofertasFiltradas.map((o, idx) => (
                         <div key={`${o.id_oferta}-${idx}`} className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 flex flex-col gap-3 hover:border-indigo-500/50 transition-colors">
                           <div className="flex justify-between items-center border-b border-neutral-800/50 pb-2">
                             <span className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">ID: {o.id_oferta}</span>
@@ -1055,6 +1129,7 @@ export const CotizadorHerramientas = () => {
               return null; // Si no hay ofertas ni error explícito
             })}
 
+            </div>
           </div>
         )}
       </div>

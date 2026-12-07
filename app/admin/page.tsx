@@ -657,31 +657,33 @@ export default function AdminPage() {
               const nombre = row.getCell(1).value?.toString()?.trim() || "";
               const apellido_paterno = row.getCell(2).value?.toString()?.trim() || "";
               const apellido_materno = row.getCell(3).value?.toString()?.trim() || "";
-              const curp = row.getCell(4).value?.toString()?.trim() || "";
-              const rfc = row.getCell(5).value?.toString()?.trim() || "";
-              const correo = row.getCell(6).value?.toString()?.trim() || "";
+              const curp = (row.getCell(4).value?.toString()?.trim() || "").toUpperCase();
+              const rfcRaw = (row.getCell(5).value?.toString()?.trim() || "").toUpperCase();
+              const rfc = rfcRaw || (curp.length >= 10 ? curp.slice(0, 10) : "");
+              const correo = (row.getCell(6).value?.toString()?.trim() || "").toLowerCase();
               const tipo_cliente = row.getCell(7).value?.toString()?.trim() || "";
+              const telefono = row.getCell(8).value?.toString()?.trim() || "";
+              const nss = row.getCell(9).value?.toString()?.trim() || "";
+              const tipo_pension = row.getCell(10).value?.toString()?.trim() || "";
 
               if (nombre && curp) {
                 filasAInsertarRaw.push({
-                  nombre,
-                  apellido_paterno,
-                  apellido_materno,
-                  curp: curp.toUpperCase(),
-                  rfc: rfc.toUpperCase(),
+                  nombre: nombre.toUpperCase(),
+                  apellido_paterno: apellido_paterno.toUpperCase(),
+                  apellido_materno: apellido_materno.toUpperCase(),
+                  curp,
+                  rfc,
                   correo,
-                  tipo_cliente
+                  tipo_cliente,
+                  telefono,
+                  nss,
+                  tipo_pension: tipo_pension.toUpperCase()
                 });
               }
             }
           });
 
-          // 1. Borramos el padrón anterior usando la función RPC para evitar timeouts de API
-          const { error: errorClean } = await supabase.rpc('limpiar_padron_imss');
-
-          if (errorClean) throw errorClean;
-
-          // 2. Registrar el nuevo archivo en la base de datos
+          // 1. Registrar el nuevo archivo en la base de datos (sin borrar el padrón masivo de DBF)
           const { data: archivoNuevo, error: errorArchivo } = await supabase
             .from('archivos_cargados')
             .insert({
@@ -696,19 +698,19 @@ export default function AdminPage() {
             throw new Error('Error al registrar el archivo de padrón');
           }
 
-          // 3. Asignar archivo_id
-          const filasConArchivo = filasAInsertarRaw.map(f => ({ ...f, archivo_id: archivoNuevo.id }));
-
-          // 4. Insertamos en chunks de 1000
+          // 2. Actualizar/Sumar registros en chunks de 1000 usando RPC upsert_padron_excel (preserva teléfonos, NSS y tipo de pensión del DBF)
           const chunkSize = 1000;
-          for (let i = 0; i < filasConArchivo.length; i += chunkSize) {
-            const chunk = filasConArchivo.slice(i, i + chunkSize);
-            const { error: errorInsert } = await supabase.from('padron_imss').insert(chunk);
-            if (errorInsert) throw errorInsert;
+          for (let i = 0; i < filasAInsertarRaw.length; i += chunkSize) {
+            const chunk = filasAInsertarRaw.slice(i, i + chunkSize);
+            const { error: errorUpsert } = await supabase.rpc('upsert_padron_excel', {
+              p_rows: chunk,
+              p_archivo_id: archivoNuevo.id
+            });
+            if (errorUpsert) throw errorUpsert;
           }
 
           setUploadPadronStatus({
-            msg: `¡Éxito! ${filasConArchivo.length} registros del padrón cargados correctamente.`,
+            msg: `¡Éxito! ${filasAInsertarRaw.length} registros actualizados/sumados sin afectar el padrón histórico.`,
             type: 'success'
           });
 
@@ -1107,7 +1109,7 @@ export default function AdminPage() {
             )}
             <h3 className="text-lg font-black uppercase tracking-tight">Subir Excel Padrón IMSS</h3>
             <p className="text-xs text-neutral-500 mt-2">
-              El archivo debe tener las columnas: Nombre, Apellido Paterno, Apellido Materno, CURP, RFC (10 dígitos), Correo, Tipo de Cliente.
+              Columnas: Nombre, Apellido Paterno, Apellido Materno, CURP, RFC (10 dígitos), Correo, Tipo de Cliente (opcionales: Teléfono, NSS, Tipo de Pensión). Actualiza y suma registros sin borrar el padrón histórico.
             </p>
           </div>
         </div>
